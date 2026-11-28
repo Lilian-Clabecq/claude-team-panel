@@ -518,11 +518,18 @@ async function track($: EngineInterface, e: { tool: string; agentId?: string }, 
 // Watching must never block a tool: if tracking fails, the call goes on as if the mod were not there.
 const pass = ($: EngineInterface, e: never, next: (e: never) => Promise<unknown>) => next(e)
 
+// /equipe in French, /team in English: the name registered at the session's start follows the language.
+const openPane = async ($: EngineInterface) => {
+  const w = words()
+  const opened = await $.ui.open({ id: PANE, title: w.title })
+  return { text: opened.isPlaced ? w.opened(w.title) : w.notOpened(w.title, String(opened.reason)) }
+}
+
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     LANGUAGE.current = languageOf(await $.settings.read({ key: 'language' }).catch(() => undefined))
     await $.command.register({
-      name: 'equipe',
+      name: words().slash,
       description: words().command,
       // Opens at once, even while agents are working.
       immediate: true,
@@ -539,11 +546,8 @@ export const register: Register = on => {
     return next(e)
   })
 
-  on('command.run', { command: 'equipe' }, async $ => {
-    const w = words()
-    const opened = await $.ui.open({ id: PANE, title: w.title })
-    return { text: opened.isPlaced ? w.opened(w.title) : w.notOpened(w.title, String(opened.reason)) }
-  })
+  on('command.run', { command: 'equipe' }, openPane)
+  on('command.run', { command: 'team' }, openPane)
 
   // The "Équipe" button of the usage bar: opening here, mid-turn too, then taking the press so its fallback does not run.
   on('ui.press', async ($, e, next) => {

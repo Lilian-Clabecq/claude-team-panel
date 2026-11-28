@@ -1,6 +1,8 @@
 // Every word the panel shows, in French and in English. The verbs' keys stay the French ones: they are what the crew stores.
 const fr = {
   title: "Travail d'équipe",
+  // The slash command's name, without the slash.
+  slash: 'equipe',
   command: "Ouvre le panneau Travail d'équipe : Claude et ses sous-agents, chacun à son bureau",
   opened: (title: string) => `Panneau ${title} ouvert.`,
   notOpened: (title: string, why: string) => `Le panneau ${title} n'a pas pu s'afficher : ${why}`,
@@ -52,7 +54,8 @@ const fr = {
 
 const en: typeof fr = {
   title: 'Teamwork',
-  command: 'Opens the Teamwork panel: Claude and its subagents, each at their desk',
+  slash: 'team',
+  command:'Opens the Teamwork panel: Claude and its subagents, each at their desk',
   opened: title => `${title} panel opened.`,
   notOpened: (title, why) => `The ${title} panel could not be shown: ${why}`,
   colon: ': ',

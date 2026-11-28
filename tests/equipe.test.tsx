@@ -30,9 +30,12 @@ const usage = (input: number, output: number, model: string) => ({
 const reply = { answer: '', toolUses: [] as any[] }
 
 // Stands for the engine: the session, the commands, the roster, the turns, a model step, the tools and the panes.
-const engine = (on: any, opens: string[] = [], titles: string[] = []) => {
+const engine = (on: any, opens: string[] = [], titles: string[] = [], commands: string[] = []) => {
   on('session.start', (_: any, e: any) => ({ cwd: e.cwd }))
-  on('command.register', () => ({ value: { command: 'equipe' } }))
+  on('command.register', (_: any, e: any) => {
+    commands.push(e.name)
+    return { value: { command: e.name } }
+  })
   on('ui.open', (_: any, e: any) => {
     opens.push(e.id)
     titles.push(e.title)
@@ -772,11 +775,15 @@ test('avec Claude réglé en anglais, tout le panneau est en anglais', async ($,
   on('settings.read', () => ({ value: { language } }))
   try {
     const titles: string[] = []
-    engine(on, [], titles)
+    const commands: string[] = []
+    engine(on, [], titles, commands)
     let tokens = 312_800
     on('session.usage', () => ({ value: { startedAt: 0, context: { tokens, window: 1_000_000, percent: Math.round(tokens / 10_000) }, rateLimits: [] } }))
     await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
     expect(titles).toEqual(['Teamwork'])
+    // In English the command is /team, and it opens the panel.
+    expect(commands).toEqual(['team'])
+    expect((await $.command.run({ command: 'team', args: '' })).text).toBe('Teamwork panel opened.')
     await $.turn.start({ text: 'refactor', turnId: 't0' })
     await step($, 't0', 'claude-opus-5-5', 'max')
     await $.turn.start({ text: 'explore', turnId: 't1', agentId: 'a1' })
