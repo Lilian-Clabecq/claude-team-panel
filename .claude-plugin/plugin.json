@@ -1,0 +1,6 @@
+{
+  "name": "equipe-agents",
+  "version": "0.8.0",
+  "description": "Panneau Travail d'équipe : Claude et ses sous-agents, chacun à son bureau devant une fenêtre qui suit l'heure et la météo de la ville du PC (trouvée par l’adresse IP), avec leur modèle, leur tâche et ce qu'ils font",
+  "types": "./types/index.d.ts"
+}
