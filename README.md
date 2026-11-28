@@ -59,7 +59,8 @@ claude plugin update equipe-agents@claude-team-panel
 
 - The text is in English or in French: the language set for Claude (`language` in your settings) if there is one, else your computer's.
 - The panel opens when a conversation starts, then again with every new message, even if you closed it. You can also open it with `/equipe`.
-- The code is yours, change it as you like. For example, to open the panel only once per conversation, remove the `void $.ui.open(...)` line from the `turn.start` hook in `hooks/register.tsx`. Remove the one in `session.start` too and it never opens by itself (`/equipe` still opens it).
+- To open the panel only once per conversation, remove the `void $.ui.open(...)` line from the `turn.start` hook in `hooks/register.tsx`.
+- Remove the one in `session.start` too and it never opens by itself (`/equipe` still opens it).
 
 ## What leaves your computer
 

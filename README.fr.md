@@ -59,7 +59,8 @@ claude plugin update equipe-agents@claude-team-panel
 
 - Les textes sont en français ou en anglais : la langue réglée pour Claude (`language` dans tes réglages) s'il y en a une, sinon celle de ton PC.
 - Le panneau s'ouvre au début de la conversation, puis se rouvre à chaque nouveau message, même si tu l'as fermé. Tu peux aussi l'ouvrir avec `/equipe`.
-- Le code est à toi, modifie-le comme tu veux. Par exemple, pour qu'il ne s'ouvre qu'une fois par conversation, enlève la ligne `void $.ui.open(...)` du hook `turn.start` dans `hooks/register.tsx`. Enlève aussi celle de `session.start` et il ne s'ouvrira plus tout seul (`/equipe` l'ouvre toujours).
+- Pour qu'il ne s'ouvre qu'une fois par conversation, enlève la ligne `void $.ui.open(...)` du hook `turn.start` dans `hooks/register.tsx`.
+- Enlève aussi celle de `session.start` et il ne s'ouvrira plus tout seul (`/equipe` l'ouvre toujours).
 
 ## Ce qui sort de ton PC
 
