@@ -6,7 +6,7 @@ Un mod pour l'onglet Code de l'appli Claude. Il ouvre un panneau « Travail d'é
 
 > Le code a été écrit par Claude (Claude Code). Les idées, les choix et les tests sont de moi. Je le partage pour ceux que ça intéresse.
 
-![Le panneau pendant que Claude attend ses sous-agents](docs/screenshot.png)
+![Le panneau à côté d'une conversation (floutée)](docs/app.png)
 
 ## Installer
 
@@ -35,9 +35,13 @@ claude plugin update equipe-agents@claude-team-panel
 
 ## En images
 
-**Claude au repos, trois sous-agents au travail en arrière-plan** : Opus en effort Max a un halo arc-en-ciel.
+**Six sous-agents au travail, en 3 colonnes** : de Haiku à Fable, chacun dans sa pièce, et Opus en effort Max a un halo arc-en-ciel.
 
-![Claude au repos pendant que trois sous-agents travaillent](docs/max-effort.png)
+![Six sous-agents au travail en 3 colonnes](docs/three-columns.png)
+
+**En 2 colonnes quand le panneau est plus étroit** : les sous-agents ont fini.
+
+![Des sous-agents qui ont fini, en 2 colonnes](docs/two-columns.png)
 
 **La fenêtre suit l'heure** : nuit, heure bleue, lever, jour, coucher.
 

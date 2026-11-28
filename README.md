@@ -6,7 +6,7 @@ A mod for the Code tab of the Claude app. It opens a "Travail d'équipe" (teamwo
 
 > The code was written by Claude (Claude Code). The ideas, choices and testing are mine. I'm sharing it for anyone who's interested.
 
-![The panel while Claude waits for its subagents](docs/screenshot.png)
+![The panel beside a conversation (blurred)](docs/app.png)
 
 ## Install
 
@@ -35,9 +35,13 @@ claude plugin update equipe-agents@claude-team-panel
 
 ## Screenshots
 
-**Claude at rest, three subagents at work in the background**: Opus at Max effort has a rainbow halo.
+**Six subagents at work, in 3 columns**: from Haiku to Fable, each in its room, and Opus at Max effort has a rainbow halo.
 
-![Claude at rest while three subagents work](docs/max-effort.png)
+![Six subagents at work in 3 columns](docs/three-columns.png)
+
+**In 2 columns when the panel is narrower**: the subagents are done.
+
+![Subagents that are done, in 2 columns](docs/two-columns.png)
 
 **The window follows the time of day**: night, blue hour, sunrise, day, sunset.
 
