@@ -2,6 +2,7 @@ import { expect, mock, test } from 'claude-code/testing'
 
 import { phaseAt, sunTimes, weatherOf } from '../hooks/sky'
 import { say } from '../hooks/clawd'
+import { languageOf } from '../hooks/words'
 
 const PANE = {
   plugin: 'equipe-agents',
@@ -29,11 +30,12 @@ const usage = (input: number, output: number, model: string) => ({
 const reply = { answer: '', toolUses: [] as any[] }
 
 // Stands for the engine: the session, the commands, the roster, the turns, a model step, the tools and the panes.
-const engine = (on: any, opens: string[] = []) => {
+const engine = (on: any, opens: string[] = [], titles: string[] = []) => {
   on('session.start', (_: any, e: any) => ({ cwd: e.cwd }))
   on('command.register', () => ({ value: { command: 'equipe' } }))
   on('ui.open', (_: any, e: any) => {
     opens.push(e.id)
+    titles.push(e.title)
     return { value: { isPlaced: true } }
   })
   on('agent.list', () => ({
@@ -762,6 +764,74 @@ test('la carte de Claude montre son contexte en jauge, en part de la fenêtre du
   expect(await ui.find({ type: 'Text', text: '75 %' })).toBeTruthy()
   expect(await ui.find({ type: 'Text', text: '750k sur 1M · pense à /compact' })).toBeTruthy()
   await ui.unmount()
+})
+
+test('avec Claude réglé en anglais, tout le panneau est en anglais', async ($, on) => {
+  // Claude's language setting, read at the session's start.
+  let language = 'English'
+  on('settings.read', () => ({ value: { language } }))
+  try {
+    const titles: string[] = []
+    engine(on, [], titles)
+    let tokens = 312_800
+    on('session.usage', () => ({ value: { startedAt: 0, context: { tokens, window: 1_000_000, percent: Math.round(tokens / 10_000) }, rateLimits: [] } }))
+    await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+    expect(titles).toEqual(['Teamwork'])
+    await $.turn.start({ text: 'refactor', turnId: 't0' })
+    await step($, 't0', 'claude-opus-5-5', 'max')
+    await $.turn.start({ text: 'explore', turnId: 't1', agentId: 'a1' })
+    await step($, 't1', 'claude-haiku-5-5', 'high', 'a1')
+    await $.tool.call({ tool: 'Read', file_path: 'C:/projet/src/auth.ts', agentId: 'a1' })
+    await $.turn.start({ text: 'mocks', turnId: 't2', agentId: 'a2' })
+
+    let ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+    expect(await ui.find({ type: 'Text', text: /^Waits$/ })).toBeTruthy()
+    expect(await ui.find({ type: 'Text', text: / 2 subagents$/ })).toBeTruthy()
+    expect(await ui.find({ type: 'Text', text: /^Thinks$/ })).toBeTruthy()
+    expect(await ui.find({ type: 'Text', text: /^EXPLORE$/ })).toBeTruthy()
+    expect(await ui.find({ type: 'Text', text: /^GENERAL$/ })).toBeTruthy()
+    expect((await ui.find({ type: 'Text', text: /^High$/ }))?.props.color).toBe('#F0842C')
+    expect(await ui.find({ type: 'Text', text: '💭 Going over auth.ts' })).toBeTruthy()
+    expect(await ui.find({ type: 'Text', text: /^1\/17 actions · \d+:\d\d$/ })).toBeTruthy()
+    expect(await ui.find({ type: 'Text', text: /^0 actions · \d+:\d\d$/ })).toBeTruthy()
+    expect(await ui.find({ type: 'Text', text: /^≈ 6%$/ })).toBeTruthy()
+    expect(await ui.find({ type: 'Text', text: 'Context' })).toBeTruthy()
+    expect(await ui.find({ type: 'Text', text: '31%' })).toBeTruthy()
+    expect(await ui.find({ type: 'Text', text: '312.8k of 1M' })).toBeTruthy()
+    // Not a French word left.
+    expect(await ui.find({ type: 'Text', text: /sous-agent|Réfléchit|Attend|Élevé|GÉNÉRAL|Contexte| sur |J’/ })).toBeFalsy()
+    await ui.unmount()
+
+    ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+    const alts = (await ui.findAll({ type: 'Svg' })).map((s: any) => String(s.props.alt))
+    expect(alts).toContain('Claude, the team lead')
+    expect(alts).toContain('EXPLORE: Map the auth flow')
+    expect(alts).toContain('Thinks: Reading your request')
+    expect(alts.some(a => a.startsWith('progress: ≈ 6% (estimate)'))).toBe(true)
+    await ui.unmount()
+
+    // Past 70 %: a word about /compact; once done, the subagents say so, then go down to the past ones.
+    tokens = 750_000
+    await step($, 't0', 'claude-opus-5-5', 'max')
+    await complete($, 't1', 'a1')
+    await complete($, 't2', 'a2')
+    ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+    expect(await ui.find({ type: 'Text', text: '750k of 1M · time to /compact' })).toBeTruthy()
+    expect(await ui.find({ type: 'Text', text: 'Past subagents (2)' })).toBeTruthy()
+    expect(await ui.find({ type: 'Text', text: '💭 I’m done' })).toBeTruthy()
+    expect(await ui.find({ type: 'Text', text: /^Done$/ })).toBeTruthy()
+    expect(await ui.find({ type: 'Text', text: '100%' })).toBeTruthy()
+    await ui.unmount()
+  } finally {
+    // Back to French for the tests after this one.
+    language = 'français'
+    await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  }
+})
+
+test('la langue : celle réglée pour Claude, français pour tout français, anglais pour toute autre, sinon celle du PC', () => {
+  expect(['français', 'French', 'fr-FR', 'English', 'japanese'].map(languageOf)).toEqual(['fr', 'fr', 'fr', 'en', 'en'])
+  expect(languageOf(undefined)).toBe(languageOf(''))
 })
 
 test('une phrase longue rapetisse dans la bulle au lieu d’être coupée, et la bulle garde sa taille', () => {

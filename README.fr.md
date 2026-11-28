@@ -57,7 +57,7 @@ claude plugin update equipe-agents@claude-team-panel
 
 ## Bon à savoir
 
-- Les textes sont en français.
+- Les textes sont en français ou en anglais : la langue réglée pour Claude (`language` dans tes réglages) s'il y en a une, sinon celle de ton PC.
 - Le panneau se rouvre au début de chaque message. Tu peux aussi l'ouvrir avec `/equipe`.
 
 ## Ce qui sort de ton PC

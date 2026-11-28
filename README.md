@@ -2,11 +2,11 @@
 
 [Français](README.fr.md)
 
-A mod for the Code tab of the Claude app. It opens a "Travail d'équipe" (teamwork) panel showing Claude and its subagents, each at their desk, with their model, effort, task and what they're doing right now. The room's window follows the time of day and the weather where you are.
+A mod for the Code tab of the Claude app. It opens a "Teamwork" panel showing Claude and its subagents, each at their desk, with their model, effort, task and what they're doing right now. The room's window follows the time of day and the weather where you are.
 
 > The code was written by Claude (Claude Code). The ideas, choices and testing are mine. I'm sharing it for anyone who's interested.
 
-![The panel beside a conversation (blurred)](docs/app.png)
+![The panel beside a conversation (blurred)](docs/app-en.png)
 
 ## Install
 
@@ -28,7 +28,7 @@ claude plugin update equipe-agents@claude-team-panel
 
 ## What it shows
 
-- At the top, Claude: model, effort, current action, and a gauge of the context used ("pense à /compact", time to compact, from 70%).
+- At the top, Claude: model, effort, current action, and a gauge of the context used ("time to /compact" from 70%).
 - Below, the subagents in a grid (1 to 3 desks a row depending on the panel's width), workflow agents included, then past ones, which go away at the 5th message after they were launched.
 - For each: a little Claude drawn at its desk, one scene per action (reading, writing, coding, searching, testing…), its type, model and effort, its task, what it's doing and thinking, a progress bar, its actions and its time.
 - The drawing's size follows the model, its halo the effort's color (blue, yellow, orange, red, rainbow at Max).
@@ -37,11 +37,11 @@ claude plugin update equipe-agents@claude-team-panel
 
 **Six subagents at work, in 3 columns**: from Haiku to Fable, each in its room, and Opus at Max effort has a rainbow halo.
 
-![Six subagents at work in 3 columns](docs/three-columns.png)
+![Six subagents at work in 3 columns](docs/three-columns-en.png)
 
 **In 2 columns when the panel is narrower**: the subagents are done.
 
-![Subagents that are done, in 2 columns](docs/two-columns.png)
+![Subagents that are done, in 2 columns](docs/two-columns-en.png)
 
 **The window follows the time of day**: night, blue hour, sunrise, day, sunset.
 
@@ -57,7 +57,7 @@ claude plugin update equipe-agents@claude-team-panel
 
 ## Good to know
 
-- The text is in French.
+- The text is in English or in French: the language set for Claude (`language` in your settings) if there is one, else your computer's.
 - The panel reopens at the start of every message. You can also open it with `/equipe`.
 
 ## What leaves your computer

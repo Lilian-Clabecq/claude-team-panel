@@ -7,12 +7,12 @@ import type { Icon, Pose } from './clawd'
 import { RAINBOW, rainbowWord } from './rainbow'
 import { LAT, LON, phaseAt, weatherOf } from './sky'
 import type { Sky } from './sky'
+import { LANGUAGE, languageOf, words } from './words'
 
 const PANE = 'equipe'
 // Desks a row by the panel's width, in cells: 1 below TWO_FROM, 2 below THREE_FROM, 3 from there on (never more).
 const TWO_FROM = 38
 const THREE_FROM = 60
-const TITLE = "Travail d'équipe"
 const MAX = 30
 // Subagents started within this time of each other are one batch, which leaves the desks together.
 const BATCH_MS = 15_000
@@ -139,32 +139,17 @@ const adopt = async ($: EngineInterface, id?: string) => {
   }
 }
 
-// What it thinks over after each kind of action, in a few words: only what it really just did.
-const AFTER: Record<string, (d: string) => string> = {
-  Lit: d => `J’analyse ${d}`,
-  Cherche: () => 'Je trie les résultats',
-  Code: d => `Je vérifie ${d}`,
-  Écrit: d => `Je relis ${d}`,
-  Lance: () => 'Je lis le résultat',
-  Teste: () => 'Je lis les tests',
-  Installe: () => 'Installé, je continue',
-  Déplace: () => 'Je vérifie le déplacement',
-  Copie: () => 'Je vérifie la copie',
-  Supprime: () => 'Je vérifie la suppression',
-  Navigue: d => `Je lis ${d}`,
-  Utilise: () => 'Je lis le retour',
-}
-
 // The bubble's phrases: what it says it is doing (else what it just did), the step it is on and the next one when it keeps
 // a list, else its task. Never the person's own words: quoted back, typos and all, they said nothing of what it does.
-const musings = (x: Loop, task: string, start = 'Je lis ma consigne') => {
+const musings = (x: Loop, task: string, start = words().brief) => {
+  const w = words()
   const out: string[] = []
   const last = x.recent?.[0]
-  const after = last ? (AFTER[last.verb] ?? AFTER.Utilise!)(cut(last.detail ?? '', 30)) : start
+  const after = last ? (w.after[last.verb] ?? w.after.Utilise!)(cut(last.detail ?? '', 30)) : start
   out.push(x.said ?? after)
   const todo = x.todo
-  if (todo?.current) out.push(cut(`Étape ${Math.min(todo.done + 1, todo.total)}/${todo.total} : ${todo.current}`, 80))
-  if (todo?.next) out.push(`Puis : ${cut(todo.next, 70)}`)
+  if (todo?.current) out.push(cut(w.step(Math.min(todo.done + 1, todo.total), todo.total, todo.current), 80))
+  if (todo?.next) out.push(w.then(cut(todo.next, 70)))
   if (out.length < 2 && x.said) out.push(after)
   if (out.length < 2 && task) out.push(cut(task, 80))
   return out
@@ -234,17 +219,20 @@ const VERBS: Record<string, { color: string; icon?: Icon; pose: Pose }> = {
   'Au repos': { color: '#8B949E', icon: 'zzz', pose: 'idle' },
 }
 
-const TYPES: Record<string, { label: string; color: string }> = {
-  'general-purpose': { label: 'GÉNÉRAL', color: '#E08A3C' },
-  Explore: { label: 'EXPLORE', color: '#5B8DEF' },
-  Plan: { label: 'PLAN', color: '#A371F7' },
-  'claude-code-guide': { label: 'GUIDE', color: '#3FB9A6' },
-  fork: { label: 'COPIE', color: '#DB61A2' },
-  workflow: { label: 'WORKFLOW', color: '#D9A33A' },
+// Each type's color; its label is in words.ts.
+const TYPES: Record<string, string> = {
+  'general-purpose': '#E08A3C',
+  Explore: '#5B8DEF',
+  Plan: '#A371F7',
+  'claude-code-guide': '#3FB9A6',
+  fork: '#DB61A2',
+  workflow: '#D9A33A',
 }
 const PALETTE = ['#5B8DEF', '#A371F7', '#E08A3C', '#3FB9A6', '#DB61A2', '#D9A33A']
-const typeOf = (t: string) =>
-  TYPES[t] ?? { label: t.toUpperCase(), color: PALETTE[[...t].reduce((h, ch) => h + ch.charCodeAt(0), 0) % PALETTE.length]! }
+const typeOf = (t: string) => ({
+  label: words().types[t] ?? t.toUpperCase(),
+  color: TYPES[t] ?? PALETTE[[...t].reduce((h, ch) => h + ch.charCodeAt(0), 0) % PALETTE.length]!,
+})
 
 // Bigger model, bigger Claude; more effort, a little bigger still.
 const SIZES: [RegExp, number][] = [[/fable/i, 1.1], [/opus/i, 1], [/sonnet/i, 0.86], [/haiku/i, 0.72]]
@@ -252,14 +240,12 @@ const BONUS: Record<string, number> = { low: -0.06, medium: 0, high: 0.05, xhigh
 const sizeOf = (model?: string, effort?: string) =>
   Math.round(((SIZES.find(([r]) => r.test(model ?? ''))?.[1] ?? 0.86) + (BONUS[effort ?? ''] ?? 0)) * 100) / 100
 
-// The effort's word and its color, from cool to hot. The top of the scale is the rainbow, turning.
+// The effort's color, from cool to hot, its word in words.ts. The top of the scale is the rainbow, turning.
 const RAINBOW_COLOR = 'rainbow'
-const EFFORTS: Record<string, { label: string; color: string }> = {
-  low: { label: 'Bas', color: '#4C9AFF' },
-  medium: { label: 'Moyen', color: '#E8B923' },
-  high: { label: 'Élevé', color: '#F0842C' },
-  xhigh: { label: 'Extra', color: '#E5484D' },
-  max: { label: 'Max', color: RAINBOW_COLOR },
+const EFFORT_COLORS: Record<string, string> = { low: '#4C9AFF', medium: '#E8B923', high: '#F0842C', xhigh: '#E5484D', max: RAINBOW_COLOR }
+const effortOf = (level?: string) => {
+  const color = EFFORT_COLORS[level ?? '']
+  return color ? { label: words().efforts[level!]!, color } : undefined
 }
 
 const modelName = (id?: string) => {
@@ -281,12 +267,9 @@ const cut = (s: string, n = 46) => (s.length > n ? `${s.slice(0, n - 1)}…` : s
 // A workflow agent's label as its script spelled it ('relay:fix'), read as words ('relay · fix'); a drive's colon stays.
 const labelOf = (label: string) => label.replace(/\s*:(?![\\/])\s*/g, ' · ')
 const short = (n: number) =>
-  (n >= 1_000_000
-    ? `${(n / 1_000_000).toFixed(1).replace('.', ',')}M`
-    : n >= 1_000
-      ? `${(n / 1_000).toFixed(1).replace('.', ',')}k`
-      : String(n)
-  ).replace(/,0(?=[kM]$)/, '')
+  (n >= 1_000_000 ? `${(n / 1_000_000).toFixed(1)}M` : n >= 1_000 ? `${(n / 1_000).toFixed(1)}k` : String(n))
+    .replace(/\.0(?=[kM]$)/, '')
+    .replace('.', words().decimal)
 const clock = (ms: number) => {
   const s = Math.max(0, Math.round(ms / 1000))
   return s >= 3600
@@ -382,8 +365,6 @@ const tree = (members: Member[]) => {
   return out
 }
 
-const plural = (n: number, word: string) => `${n} ${word}${n > 1 ? 's' : ''}`
-
 // How far along an agent is: its own list when it keeps one, else a guess from its actions that never reaches 100 % before it is done.
 // shortcut: the guess only counts actions, swap for the agent's own list whenever it keeps one (it does then).
 // typical: the actions the subagents already done in the session took, on average; a running one is expected to take as many.
@@ -405,7 +386,7 @@ const percentOf = (m: Member, typical?: number) => {
 const actionsOf = (m: Member, typical?: number) => {
   const pct = percentOf(m, typical)
   const total = totalOf(m, typical) ?? (pct > 0 ? Math.max(m.actions, Math.round((100 * m.actions) / pct)) : 0)
-  return m.actions > 0 && total > 0 ? `${m.actions}/${total} ${total > 1 ? 'actions' : 'action'}` : plural(m.actions, 'action')
+  return m.actions > 0 && total > 0 ? words().actions(m.actions, total) : words().actions(m.actions)
 }
 
 // The progress gauge, the usage bar's own: drawn in a frame that sizes the svg to its box, so percentages follow the real width.
@@ -431,7 +412,7 @@ let minute: { cancel: () => void } | undefined
 // Asked once a day for all conversations together, again after 30 min when it did not answer; Paris until then.
 // Set to false to never send the IP address to ipwho.is: the window then follows LAT / LON of sky.ts.
 const FIND_TOWN = true
-const PLACE ='https://ipwho.is/?fields=success,latitude,longitude'
+const PLACE = 'https://ipwho.is/?fields=success,latitude,longitude'
 const PLACE_KEY = 'lieu'
 const PLACE_EVERY = 24 * 3_600_000
 type Place = { lat?: number; lon?: number; askedAt?: number }
@@ -539,14 +520,15 @@ const pass = ($: EngineInterface, e: never, next: (e: never) => Promise<unknown>
 
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
+    LANGUAGE.current = languageOf(await $.settings.read({ key: 'language' }).catch(() => undefined))
     await $.command.register({
       name: 'equipe',
-      description: "Ouvre le panneau Travail d'équipe : Claude et ses sous-agents, chacun à son bureau",
+      description: words().command,
       // Opens at once, even while agents are working.
       immediate: true,
     })
     // Every conversation starts with the panel, even with no subagent yet. Not awaited: with no surface attached, it waits for one.
-    void $.ui.open({ id: PANE, title: TITLE })
+    void $.ui.open({ id: PANE, title: words().title })
     // The sky in the windows, now and then every minute.
     minute?.cancel()
     $.clock.after(10, () => void look($).catch(() => {}))
@@ -558,16 +540,15 @@ export const register: Register = on => {
   })
 
   on('command.run', { command: 'equipe' }, async $ => {
-    const opened = await $.ui.open({ id: PANE, title: TITLE })
-    return {
-      text: opened.isPlaced ? `Panneau ${TITLE} ouvert.` : `Le panneau ${TITLE} n'a pas pu s'afficher : ${opened.reason}`,
-    }
+    const w = words()
+    const opened = await $.ui.open({ id: PANE, title: w.title })
+    return { text: opened.isPlaced ? w.opened(w.title) : w.notOpened(w.title, String(opened.reason)) }
   })
 
   // The "Équipe" button of the usage bar: opening here, mid-turn too, then taking the press so its fallback does not run.
   on('ui.press', async ($, e, next) => {
     if (e.plugin !== BAR.plugin || e.element !== BAR.element) return next(e)
-    void $.ui.open({ id: PANE, title: TITLE })
+    void $.ui.open({ id: PANE, title: words().title })
     return { element: e.element }
   })
 
@@ -628,7 +609,7 @@ export const register: Register = on => {
     const r = await next(e)
     if (e.agentId === undefined) {
       // Each new message opens the panel, even one closed by hand; not awaited, so the turn does not wait for it to be drawn.
-      void $.ui.open({ id: PANE, title: TITLE })
+      void $.ui.open({ id: PANE, title: words().title })
       // A new message: what the lead thinks over, says and plans starts again from it.
       // A finished subagent leaves the panel at the fifth message after the one it was launched in.
       await update($, crew, c => {
@@ -715,6 +696,7 @@ export const register: Register = on => {
     // A terminal leaves drawings out: the bubble and the gauge are said in characters there.
     const inWords = !Svg || e.surface === 'terminal'
     const c = await read($, crew)
+    const w = words()
     const now = Date.now()
     const busy = c.members.filter(m => m.status === 'running')
     // The ones launched together stay at their desk once done, until the last of them ends: then they go down together,
@@ -728,15 +710,15 @@ export const register: Register = on => {
     const typical = finished.length > 0 ? Math.round(finished.reduce((s, m) => s + m.actions, 0) / finished.length) : undefined
     const lead: Activity =
       c.lead.isWorking && running > 0
-        ? { verb: 'Attend', detail: plural(running, 'sous-agent') }
+        ? { verb: 'Attend', detail: w.subagents(running) }
         : c.lead.isWorking
           ? c.lead.activity
           : running > 0
-            ? { verb: 'Au repos', detail: `${plural(running, 'sous-agent')} en arrière-plan` }
+            ? { verb: 'Au repos', detail: w.background(w.subagents(running)) }
             : IDLE
 
     // An image does not play the animations, a frame does; the old ones stay still, and smaller.
-    const leadThoughts = c.lead.isWorking ? musings(c.lead, '', 'Je lis ta demande') : []
+    const leadThoughts = c.lead.isWorking ? musings(c.lead, '', w.request) : []
 
     // The live ones sit in their room, its window on the sky of the hour; the old ones at a bare desk.
     const sprite = (alt: string, x: Loop, a: Activity, isLead = false, isOld = false, isSmall = false, isCell = false) => {
@@ -744,7 +726,7 @@ export const register: Register = on => {
       const drawn = TOOL_VERBS.has(a.verb) ? (x.scene ?? THINK) : a
       const v = VERBS[drawn.verb] ?? VERBS.Utilise!
       // A halo of its effort's color glows around it, the rainbow turning for the top one.
-      const effort = EFFORTS[x.effort ?? '']
+      const effort = effortOf(x.effort)
       const glow = effort ? { glow: effort.color } : {}
       const art = clawd({
         scale: sizeOf(x.model, x.effort),
@@ -776,9 +758,9 @@ export const register: Register = on => {
       if (!Svg || inWords) return null
       const b = say(thoughts.length > 0 ? thoughts : [''])
       return thoughts.length > 0 ? (
-        <Svg source={b.source} alt={`Pense : ${thoughts.join(' · ')}`} width={b.width} height={b.height} />
+        <Svg source={b.source} alt={w.thinks(thoughts.join(' · '))} width={b.width} height={b.height} />
       ) : (
-        <Svg source={`<svg xmlns="http://www.w3.org/2000/svg" width="${b.width}" height="${b.height}"/>`} alt="Bulle vide" width={b.width} height={b.height} />
+        <Svg source={`<svg xmlns="http://www.w3.org/2000/svg" width="${b.width}" height="${b.height}"/>`} alt={w.emptyBubble} width={b.width} height={b.height} />
       )
     }
     // Where there is no drawing, the bubble's first phrase is said in words.
@@ -787,14 +769,14 @@ export const register: Register = on => {
     const doing = (a: Activity) => (
       <Text>
         <Text bold color={VERBS[a.verb]?.color}>
-          {a.verb}
+          {w.verbs[a.verb] ?? a.verb}
         </Text>
         {a.detail ? <Text dimColor>{` ${cut(a.detail)}`}</Text> : ''}
       </Text>
     )
     // The effort's word in its color. The rainbow turns in an SVG of its own; without Svg it is red, the hottest.
     const effortWord = (level?: string) => {
-      const effort = EFFORTS[level ?? '']
+      const effort = effortOf(level)
       if (!effort) return null
       if (effort.color !== RAINBOW_COLOR) {
         return (
@@ -817,7 +799,7 @@ export const register: Register = on => {
       // Wraps as a whole: in a narrow column the effort goes under the model instead of over it.
       <Box flexDirection="row" flexWrap="wrap" alignItems="center">
         <Text dimColor wrap="truncate-end">{modelName(x.model)}</Text>
-        {EFFORTS[x.effort ?? ''] ? <Text dimColor>{' · '}</Text> : ''}
+        {effortOf(x.effort) ? <Text dimColor>{' · '}</Text> : ''}
         {effortWord(x.effort)}
       </Box>
     )
@@ -826,8 +808,8 @@ export const register: Register = on => {
       if (m.status === 'failed') return null
       const list = m.todo && m.todo.total > 0 ? m.todo : undefined
       const pct = percentOf(m, typical)
-      const label = list || m.status === 'done' ? `${pct} %` : `≈ ${pct} %`
-      const alt = list ? `progression : ${pct} % des tâches faites` : `progression : ${label}${m.status === 'done' ? '' : ' (estimation)'}`
+      const label = list || m.status === 'done' ? w.percent(pct) : `≈ ${w.percent(pct)}`
+      const alt = w.progressAlt(pct, label, !!list, m.status === 'done')
       const filled = Math.round(pct / 10)
       return (
         <Box flexDirection="column">
@@ -843,9 +825,9 @@ export const register: Register = on => {
               </Text>
             )}
             <Text>{label}</Text>
-            {list && <Text dimColor>{`${list.done}/${list.total} tâches`}</Text>}
+            {list && <Text dimColor>{w.tasks(list.done, list.total)}</Text>}
           </Box>
-          {list?.current && m.status === 'running' && <Text dimColor>{`En cours : ${cut(list.current, 40)}`}</Text>}
+          {list?.current && m.status === 'running' && <Text dimColor>{w.now(cut(list.current, 40))}</Text>}
         </Box>
       )
     }
@@ -853,12 +835,12 @@ export const register: Register = on => {
       const t = typeOf(m.type)
       // A workflow's agent: its label in words, one line on where it stands in the workflow, no prompt; its bubble says only what it does.
       const task = m.flow ? labelOf(m.task) : m.task
-      const where = m.flow ? [m.flow.phase && `Phase ${m.flow.phase}`, m.flow.name].filter(Boolean).join(' · ') : ''
+      const where = m.flow ? [m.flow.phase && w.phase(m.flow.phase), m.flow.name].filter(Boolean).join(' · ') : ''
       const thoughts = isOld ? [] : musings(m, m.flow ? '' : m.task)
       return (
         <Box key={m.id} flexDirection="row" alignItems="center" gap="sm" paddingLeft={Math.min(depth, 4) * 3}>
           {depth > 0 && <Text dimColor>└</Text>}
-          {sprite(`${t.label} : ${task}`, m, m.activity, false, isOld, true)}
+          {sprite(`${t.label}${w.colon}${task}`, m, m.activity, false, isOld, true)}
           {/* No minimum width: a line cut with an ellipsis shrinks with the column instead of widening it. */}
           <Box flexDirection="column" flexGrow={1} flexShrink={1} minWidth={0}>
             <Box flexDirection="row" alignItems="center">
@@ -883,7 +865,7 @@ export const register: Register = on => {
             )}
             {/* Done but still at its desk: its thought line stays, so its card keeps its height. */}
             {!isOld && m.status !== 'running' && (
-              <Text italic dimColor wrap="truncate-end">{m.status === 'done' ? '💭 J’ai fini' : '💭 Je me suis arrêté'}</Text>
+              <Text italic dimColor wrap="truncate-end">{m.status === 'done' ? w.done : w.stopped}</Text>
             )}
             {progress(m)}
             <Text dimColor>
@@ -904,7 +886,7 @@ export const register: Register = on => {
       const thoughts = m.status === 'running' ? musings(m, m.flow ? '' : m.task) : []
       return (
         <Box key={m.id} width={`${Math.floor(100 / COLUMNS)}%`} flexDirection="column" paddingX={1}>
-          {sprite(`${t.label} : ${task}`, m, m.activity, false, false, false, true)}
+          {sprite(`${t.label}${w.colon}${task}`, m, m.activity, false, false, false, true)}
           {/* The full card of the list, under the drawing: type, model and effort, task, action, thought, progress, actions and time. */}
           {/* Type, then model and effort, each on its own line: side by side they ran over each other in a narrow column. */}
           <Text bold color={t.color} wrap="truncate-end">
@@ -917,7 +899,7 @@ export const register: Register = on => {
           {doing(m.activity)}
           {thoughts.length > 0 && <Text italic dimColor wrap="truncate-end">{`💭 ${thoughts[0]}`}</Text>}
           {m.status !== 'running' && (
-            <Text italic dimColor wrap="truncate-end">{m.status === 'done' ? '💭 J’ai fini' : '💭 Je me suis arrêté'}</Text>
+            <Text italic dimColor wrap="truncate-end">{m.status === 'done' ? w.done : w.stopped}</Text>
           )}
           {progress(m)}
           <Text dimColor wrap="truncate-end">
@@ -937,17 +919,17 @@ export const register: Register = on => {
     const contextGauge = () => {
       const { context, window } = c.lead
       if (context <= 0) return null
-      if (!window) return <Text dimColor>{`contexte ${short(context)}`}</Text>
+      if (!window) return <Text dimColor>{w.contextShort(short(context))}</Text>
       const pct = Math.round((100 * context) / window)
       const color = pct < 50 ? GREEN : pct < 70 ? '#D4A72C' : pct < 85 ? '#E08A3C' : '#E5534B'
       const filled = Math.min(10, Math.round(pct / 10))
       return (
         <Box flexDirection="column">
           <Box flexDirection="row" alignItems="center" gap="xs">
-            <Text dimColor>Contexte</Text>
+            <Text dimColor>{w.context}</Text>
             {Svg && !inWords ? (
               <Box flexGrow={1} width={0}>
-                <Svg source={gauge(pct, color)} alt={`contexte : ${pct} % de la fenêtre`} width={GAUGE_MAX_W} height={GAUGE_H} />
+                <Svg source={gauge(pct, color)} alt={w.contextAlt(pct)} width={GAUGE_MAX_W} height={GAUGE_H} />
               </Box>
             ) : (
               <Text>
@@ -955,9 +937,9 @@ export const register: Register = on => {
                 <Text dimColor>{'░'.repeat(10 - filled)}</Text>
               </Text>
             )}
-            <Text bold color={color}>{`${pct} %`}</Text>
+            <Text bold color={color}>{w.percent(pct)}</Text>
           </Box>
-          <Text dimColor>{`${short(context)} sur ${short(window)}${pct >= 70 ? ' · pense à /compact' : ''}`}</Text>
+          <Text dimColor>{`${w.contextOf(short(context), short(window))}${pct >= 70 ? w.compact : ''}`}</Text>
         </Box>
       )
     }
@@ -965,7 +947,7 @@ export const register: Register = on => {
     return (
       <Box flexDirection="column" gap="sm" paddingX={1}>
         <Box key="lead" flexDirection="row" alignItems="center" gap="sm" borderStyle="round" borderColor="#D97757" paddingX={1}>
-          {sprite('Claude, le chef d’équipe', c.lead, lead, true)}
+          {sprite(w.lead, c.lead, lead, true)}
           {/* One thing per line, so nothing wraps mid-phrase in a narrow panel. */}
           <Box flexDirection="column" flexGrow={1} flexShrink={1} minWidth={0}>
             {bubble(leadThoughts)}
@@ -981,7 +963,7 @@ export const register: Register = on => {
 
         {inWords ? tree(live).map(r => row(r)) : grid(tree(live).map(r => r.m), 'live')}
 
-        {old.length > 0 && <Text bold dimColor>{`Anciens sous-agents (${old.length})`}</Text>}
+        {old.length > 0 && <Text bold dimColor>{w.past(old.length)}</Text>}
         {inWords ? tree(old).map(r => row(r, true)) : grid(old, 'old')}
       </Box>
     )
