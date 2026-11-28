@@ -32,6 +32,8 @@ export type Member = Loop & {
   status: 'running' | 'done' | 'failed'
   startedAt: number
   endedAt?: number
+  // The message it was launched in (Crew.turns then): finished, it leaves three messages later.
+  turn?: number
 }
 
 // plan: the app's task list (update_plan), kept whole so its 'advance' can be followed.
@@ -39,7 +41,8 @@ export type Member = Loop & {
 export type Lead = Loop & { isWorking: boolean; plan?: PlanItem[]; window?: number }
 export type PlanItem = { content: string; status: string }
 
-export type Crew = { lead: Lead; members: Member[] }
+// turns: the person's messages counted so far in the session.
+export type Crew = { lead: Lead; members: Member[]; turns?: number }
 
 declare module 'claude-code' {
   interface PluginState {

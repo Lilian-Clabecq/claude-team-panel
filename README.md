@@ -28,9 +28,9 @@ claude plugin update equipe-agents@claude-team-panel
 
 ## What it shows
 
-- At the top, Claude as "Chef d'équipe" (team lead): model, effort, current action, and a gauge of the context used ("pense à /compact", time to compact, from 70%).
-- Below, the subagents at work, workflow agents included, then past ones.
-- For each: a little Claude drawn at its desk, one scene per action (reading, writing, coding, searching, testing…), a bubble with what it's thinking, the step of its task list and a progress bar.
+- At the top, Claude: model, effort, current action, and a gauge of the context used ("pense à /compact", time to compact, from 70%).
+- Below, the subagents in a grid (1 to 3 desks a row depending on the panel's width), workflow agents included, then past ones, which go away at the 5th message after they were launched.
+- For each: a little Claude drawn at its desk, one scene per action (reading, writing, coding, searching, testing…), its type, model and effort, its task, what it's doing and thinking, a progress bar, its actions and its time.
 - The drawing's size follows the model, its halo the effort's color (blue, yellow, orange, red, rainbow at Max).
 
 ## Screenshots

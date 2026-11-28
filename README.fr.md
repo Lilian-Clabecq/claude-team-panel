@@ -28,9 +28,9 @@ claude plugin update equipe-agents@claude-team-panel
 
 ## Ce qu'il affiche
 
-- En haut, Claude en « Chef d'équipe » : modèle, effort, ce qu'il fait, et une jauge du contexte utilisé (« pense à /compact » dès 70 %).
-- En dessous, les sous-agents au travail, y compris ceux des workflows, puis les anciens.
-- Pour chacun : un petit Claude dessiné à son bureau, une scène par action (lit, écrit, code, cherche, teste…), une bulle avec ce qu'il pense, l'étape de sa liste de tâches et une barre de progression.
+- En haut, Claude : modèle, effort, ce qu'il fait, et une jauge du contexte utilisé (« pense à /compact » dès 70 %).
+- En dessous, les sous-agents en grille (1 à 3 bureaux par ligne selon la largeur du panneau), y compris ceux des workflows, puis les anciens, qui s'effacent au 5e message après leur lancement.
+- Pour chacun : un petit Claude dessiné à son bureau, une scène par action (lit, écrit, code, cherche, teste…), son type, son modèle et son effort, sa tâche, ce qu'il fait et ce qu'il pense, une barre de progression, ses actions et sa durée.
 - La taille du dessin suit le modèle, son halo la couleur de l'effort (bleu, jaune, orange, rouge, arc-en-ciel en Max).
 
 ## En images

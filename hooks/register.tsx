@@ -9,6 +9,9 @@ import { LAT, LON, phaseAt, weatherOf } from './sky'
 import type { Sky } from './sky'
 
 const PANE = 'equipe'
+// Desks a row by the panel's width, in cells: 1 below TWO_FROM, 2 below THREE_FROM, 3 from there on (never more).
+const TWO_FROM = 38
+const THREE_FROM = 60
 const TITLE = "Travail d'équipe"
 const MAX = 30
 // Subagents started within this time of each other are one batch, which leaves the desks together.
@@ -351,6 +354,7 @@ const join = (c: Crew, a: AgentInfo): Crew => {
     actions: 0,
     context: 0,
     startedAt: Date.now(),
+    turn: c.turns ?? 0,
   }
   const brief = briefs.get(a.description)
   if (brief !== undefined) m.brief = brief
@@ -382,14 +386,26 @@ const plural = (n: number, word: string) => `${n} ${word}${n > 1 ? 's' : ''}`
 
 // How far along an agent is: its own list when it keeps one, else a guess from its actions that never reaches 100 % before it is done.
 // shortcut: the guess only counts actions, swap for the agent's own list whenever it keeps one (it does then).
-const percentOf = (m: Member) => {
+// typical: the actions the subagents already done in the session took, on average; a running one is expected to take as many.
+// Without one done yet, the guess follows a curve, and it can overshoot a lot (1/17 then 1/1).
+const totalOf = (m: Member, typical?: number) =>
+  m.status !== 'running' ? m.actions : typical ? Math.max(typical, m.actions + 1) : undefined
+const percentOf = (m: Member, typical?: number) => {
   const list = m.todo && m.todo.total > 0 ? m.todo : undefined
-  return m.status === 'done' ? 100 : list ? Math.round((100 * list.done) / list.total) : Math.round((90 * m.actions) / (m.actions + 15))
+  const total = totalOf(m, typical)
+  return m.status === 'done'
+    ? 100
+    : list
+      ? Math.round((100 * list.done) / list.total)
+      : total
+        ? Math.min(90, Math.round((100 * m.actions) / total))
+        : Math.round((90 * m.actions) / (m.actions + 15))
 }
-// Its actions over the ones it will take in all, at the pace of the gauge.
-const actionsOf = (m: Member) => {
-  const pct = percentOf(m)
-  return pct > 0 && m.actions > 0 ? `${m.actions}/${Math.max(m.actions, Math.round((100 * m.actions) / pct))} actions` : plural(m.actions, 'action')
+// Its actions over the ones it should take in all: the past ones' average, else the curve's guess; the real count once done.
+const actionsOf = (m: Member, typical?: number) => {
+  const pct = percentOf(m, typical)
+  const total = totalOf(m, typical) ?? (pct > 0 ? Math.max(m.actions, Math.round((100 * m.actions) / pct)) : 0)
+  return m.actions > 0 && total > 0 ? `${m.actions}/${total} ${total > 1 ? 'actions' : 'action'}` : plural(m.actions, 'action')
 }
 
 // The progress gauge, the usage bar's own: drawn in a frame that sizes the svg to its box, so percentages follow the real width.
@@ -415,7 +431,7 @@ let minute: { cancel: () => void } | undefined
 // Asked once a day for all conversations together, again after 30 min when it did not answer; Paris until then.
 // Set to false to never send the IP address to ipwho.is: the window then follows LAT / LON of sky.ts.
 const FIND_TOWN = true
-const PLACE = 'https://ipwho.is/?fields=success,latitude,longitude'
+const PLACE ='https://ipwho.is/?fields=success,latitude,longitude'
 const PLACE_KEY = 'lieu'
 const PLACE_EVERY = 24 * 3_600_000
 type Place = { lat?: number; lon?: number; askedAt?: number }
@@ -614,9 +630,12 @@ export const register: Register = on => {
       // Each new message opens the panel, even one closed by hand; not awaited, so the turn does not wait for it to be drawn.
       void $.ui.open({ id: PANE, title: TITLE })
       // A new message: what the lead thinks over, says and plans starts again from it.
+      // A finished subagent leaves the panel at the fifth message after the one it was launched in.
       await update($, crew, c => {
         const { said: _said, todo: _todo, plan: _plan, ...lead } = c.lead
-        return { ...c, lead: { ...lead, isWorking: true, activity: THINK, recent: [] } }
+        const turns = (c.turns ?? 0) + 1
+        const members = c.members.filter(m => m.status === 'running' || turns - (m.turn ?? 0) < 5)
+        return { ...c, turns, members, lead: { ...lead, isWorking: true, activity: THINK, recent: [] } }
       })
     } else {
       const id = e.agentId
@@ -704,7 +723,9 @@ export const register: Register = on => {
     // The ones that finished, the latest first.
     const old = c.members.filter(m => !live.includes(m)).sort((a, b) => (b.endedAt ?? 0) - (a.endedAt ?? 0))
     const running = busy.length
-    const done = c.members.length - running
+    // How many actions a subagent takes here, from the ones already done: what a running one is expected to take.
+    const finished = c.members.filter(m => m.status === 'done' && m.actions > 0)
+    const typical = finished.length > 0 ? Math.round(finished.reduce((s, m) => s + m.actions, 0) / finished.length) : undefined
     const lead: Activity =
       c.lead.isWorking && running > 0
         ? { verb: 'Attend', detail: plural(running, 'sous-agent') }
@@ -718,7 +739,7 @@ export const register: Register = on => {
     const leadThoughts = c.lead.isWorking ? musings(c.lead, '', 'Je lis ta demande') : []
 
     // The live ones sit in their room, its window on the sky of the hour; the old ones at a bare desk.
-    const sprite = (alt: string, x: Loop, a: Activity, isLead = false, isOld = false, isSmall = false) => {
+    const sprite = (alt: string, x: Loop, a: Activity, isLead = false, isOld = false, isSmall = false, isCell = false) => {
       // A tool's own scene only once it has run a second (SCENE_AFTER): until then the drawing stays as it was.
       const drawn = TOOL_VERBS.has(a.verb) ? (x.scene ?? THINK) : a
       const v = VERBS[drawn.verb] ?? VERBS.Utilise!
@@ -736,7 +757,10 @@ export const register: Register = on => {
       })
       if (!Svg) return <Text color="#D97757">▟█▙</Text>
       // The lead takes 40 % of the row and scales to it; a subagent keeps a small fixed room, so its card stays short.
-      return isOld ? (
+      // A desk of the grid: its room scales to its cell.
+      return isCell ? (
+        <Svg source={art} alt={alt} />
+      ) : isOld ? (
         <Svg source={art} alt={alt} width={64} height={43} />
       ) : isSmall ? (
         <Svg source={art} alt={alt} width={96} height={64} />
@@ -790,8 +814,9 @@ export const register: Register = on => {
       )
     }
     const modelLine = (x: Loop) => (
-      <Box flexDirection="row" alignItems="center">
-        <Text dimColor>{modelName(x.model)}</Text>
+      // Wraps as a whole: in a narrow column the effort goes under the model instead of over it.
+      <Box flexDirection="row" flexWrap="wrap" alignItems="center">
+        <Text dimColor wrap="truncate-end">{modelName(x.model)}</Text>
         {EFFORTS[x.effort ?? ''] ? <Text dimColor>{' · '}</Text> : ''}
         {effortWord(x.effort)}
       </Box>
@@ -800,7 +825,7 @@ export const register: Register = on => {
     const progress = (m: Member) => {
       if (m.status === 'failed') return null
       const list = m.todo && m.todo.total > 0 ? m.todo : undefined
-      const pct = percentOf(m)
+      const pct = percentOf(m, typical)
       const label = list || m.status === 'done' ? `${pct} %` : `≈ ${pct} %`
       const alt = list ? `progression : ${pct} % des tâches faites` : `progression : ${label}${m.status === 'done' ? '' : ' (estimation)'}`
       const filled = Math.round(pct / 10)
@@ -862,15 +887,51 @@ export const register: Register = on => {
             )}
             {progress(m)}
             <Text dimColor>
-              {`${actionsOf(m)} · ${clock((m.endedAt ?? now) - m.startedAt)}${m.context > 0 ? ` · contexte ${short(m.context)}` : ''}`}
+              {`${actionsOf(m, typical)} · ${clock((m.endedAt ?? now) - m.startedAt)}`}
             </Text>
           </Box>
         </Box>
       )
     }
 
-    // Its subagents only when it has some (the line under the card says when none is at work).
-    const foot = c.members.length > 0 ? `${plural(c.members.length, 'sous-agent')} (${running} en cours, ${plural(done, 'fini')})` : ''
+    // With drawings, the subagents sit three desks a row: the room, its task, its model and effort, what it does and what it thinks.
+    // As many desks a row as the panel's width holds, by TWO_FROM and THREE_FROM at the top of the file.
+    const width = e.props.bodyColumns
+    const COLUMNS = width >= THREE_FROM ? 3 : width >= TWO_FROM ? 2 : 1
+    const cell = (m: Member) => {
+      const t = typeOf(m.type)
+      const task = m.flow ? labelOf(m.task) : m.task
+      const thoughts = m.status === 'running' ? musings(m, m.flow ? '' : m.task) : []
+      return (
+        <Box key={m.id} width={`${Math.floor(100 / COLUMNS)}%`} flexDirection="column" paddingX={1}>
+          {sprite(`${t.label} : ${task}`, m, m.activity, false, false, false, true)}
+          {/* The full card of the list, under the drawing: type, model and effort, task, action, thought, progress, actions and time. */}
+          {/* Type, then model and effort, each on its own line: side by side they ran over each other in a narrow column. */}
+          <Text bold color={t.color} wrap="truncate-end">
+            {m.name ? `${t.label} · ${m.name}` : t.label}
+          </Text>
+          {modelLine(m)}
+          <Text dimColor={m.status !== 'running'} wrap="truncate-end">
+            {task}
+          </Text>
+          {doing(m.activity)}
+          {thoughts.length > 0 && <Text italic dimColor wrap="truncate-end">{`💭 ${thoughts[0]}`}</Text>}
+          {m.status !== 'running' && (
+            <Text italic dimColor wrap="truncate-end">{m.status === 'done' ? '💭 J’ai fini' : '💭 Je me suis arrêté'}</Text>
+          )}
+          {progress(m)}
+          <Text dimColor wrap="truncate-end">
+            {`${actionsOf(m, typical)} · ${clock((m.endedAt ?? now) - m.startedAt)}`}
+          </Text>
+        </Box>
+      )
+    }
+    const grid = (ms: Member[], key: string) =>
+      Array.from({ length: Math.ceil(ms.length / COLUMNS) }, (_, i) => (
+        <Box key={`${key}${i}`} flexDirection="row">
+          {ms.slice(COLUMNS * i, COLUMNS * i + COLUMNS).map(cell)}
+        </Box>
+      ))
 
     // What Claude holds in mind, as a share of its model's window: green, then yellow from 50 %, orange from 70 %, red from 85 %.
     const contextGauge = () => {
@@ -911,25 +972,17 @@ export const register: Register = on => {
             <Text bold color="#D97757">
               CLAUDE
             </Text>
-            <Text dimColor>Chef d’équipe</Text>
             {modelLine(c.lead)}
             {doing(lead)}
             {c.lead.isWorking && said(lead, leadThoughts)}
             {contextGauge()}
-            {foot && <Text dimColor>{foot}</Text>}
           </Box>
         </Box>
 
-        {live.length === 0 && (
-          <Text dimColor>
-            Aucun sous-agent en cours. Dès que Claude confie une tâche (outil Agent ou workflow), ses sous-agents s’installent ici, chacun à son bureau.
-          </Text>
-        )}
-
-        {tree(live).map(r => row(r))}
+        {inWords ? tree(live).map(r => row(r)) : grid(tree(live).map(r => r.m), 'live')}
 
         {old.length > 0 && <Text bold dimColor>{`Anciens sous-agents (${old.length})`}</Text>}
-        {tree(old).map(r => row(r, true))}
+        {inWords ? tree(old).map(r => row(r, true)) : grid(old, 'old')}
       </Box>
     )
   })

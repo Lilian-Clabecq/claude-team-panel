@@ -73,18 +73,25 @@ test('Claude délègue : ses sous-agents apparaissent à leur bureau, sur chaque
   for (const surface of ['terminal', 'desktop'] as const) {
     const ui = await $.ui.mount({ ...PANE, surface })
     expect(await ui.find({ type: 'Text', text: /Attend/ })).toBeTruthy()
-    expect(await ui.find({ type: 'Text', text: /2 sous-agents \(2 en cours/ })).toBeTruthy()
+    expect(await ui.find({ type: 'Text', text: /sous-agents \(/ })).toBeFalsy()
     expect(await ui.find({ type: 'Text', text: /^Opus 5\.5$/ })).toBeTruthy()
-    expect(await ui.find({ type: 'Text', text: /EXPLORE/ })).toBeTruthy()
-    expect(await ui.find({ type: 'Text', text: /^Haiku 5\.5$/ })).toBeTruthy()
-    // The effort alone, without the word, in its own color: orange for high.
-    expect((await ui.find({ type: 'Text', text: /^Élevé$/ }))?.props.color).toBe('#F0842C')
-    expect(await ui.find({ type: 'Text', text: /^effort/ })).toBeFalsy()
     expect(await ui.find({ type: 'Text', text: 'Map the auth flow' })).toBeTruthy()
-    expect(await ui.find({ type: 'Text', text: /1\/17 actions · .* · contexte 12,4k/ })).toBeTruthy()
-    // The nested one sits under its parent.
-    expect(await ui.find({ type: 'Text', text: '└' })).toBeTruthy()
+    if (surface === 'terminal') {
+      // In words, each one keeps its full card.
+      expect(await ui.find({ type: 'Text', text: /EXPLORE/ })).toBeTruthy()
+      expect(await ui.find({ type: 'Text', text: /^Haiku 5\.5$/ })).toBeTruthy()
+      // The effort alone, without the word, in its own color: orange for high.
+      expect((await ui.find({ type: 'Text', text: /^Élevé$/ }))?.props.color).toBe('#F0842C')
+      expect(await ui.find({ type: 'Text', text: /^effort/ })).toBeFalsy()
+      expect(await ui.find({ type: 'Text', text: /^1\/17 actions · \d+:\d\d$/ })).toBeTruthy()
+      // The nested one sits under its parent.
+      expect(await ui.find({ type: 'Text', text: '└' })).toBeTruthy()
+    }
     if (surface === 'desktop') {
+      // A desk of the grid: its drawing, then the full card, type, model and effort first.
+      expect(await ui.find({ type: 'Text', text: /EXPLORE/ })).toBeTruthy()
+      expect(await ui.find({ type: 'Text', text: /^Haiku 5\.5$/ })).toBeTruthy()
+      expect(await ui.find({ type: 'Text', text: /^1\/17 actions · \d+:\d\d$/ })).toBeTruthy()
       const all = await ui.findAll({ type: 'Svg' })
       const word = all.filter(s => s.props.alt === 'Max')
       const sprites = all.filter(
@@ -118,8 +125,8 @@ test('chaque conversation s’ouvre avec le panneau, et les sous-agents déjà a
   expect(opens).toEqual(['equipe'])
 
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
-  expect(await ui.find({ type: 'Text', text: /2 sous-agents \(2 en cours/ })).toBeTruthy()
   expect(await ui.find({ type: 'Text', text: 'Map the auth flow' })).toBeTruthy()
+  expect(await ui.find({ type: 'Text', text: 'Find mock data' })).toBeTruthy()
   // A finished one the mod never saw is not brought back.
   expect(await ui.find({ type: 'Text', text: 'Old job' })).toBeFalsy()
   await ui.unmount()
@@ -154,10 +161,9 @@ test('les sous-agents lancés ensemble gardent leur place une fois finis, puis p
   let ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
   expect(await ui.find({ type: 'Text', text: /Anciens sous-agents/ })).toBeFalsy()
   expect(await ui.find({ type: 'Text', text: 'Terminé' })).toBeTruthy()
-  expect(await ui.find({ type: 'Text', text: '💭 J’ai fini' })).toBeTruthy()
-  expect(await ui.find({ type: 'Text', text: /2 sous-agents \(1 en cours, 1 fini\)/ })).toBeTruthy()
   let s = await sprites(ui)
-  expect(s.map((x: any) => x.props.width)).toEqual([undefined, 96, 96])
+  // Every desk of the grid scales to its cell.
+  expect(s.map((x: any) => x.props.width)).toEqual([undefined, undefined, undefined])
   expect(String(s[1]?.props.source)).toContain('id="done"')
   await ui.unmount()
 
@@ -165,19 +171,81 @@ test('les sous-agents lancés ensemble gardent leur place une fois finis, puis p
   await complete($, 't2', 'a2')
   ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
   expect(await ui.find({ type: 'Text', text: 'Anciens sous-agents (2)' })).toBeTruthy()
-  expect(await ui.find({ type: 'Text', text: '💭 J’ai fini' })).toBeFalsy()
+  expect(await ui.find({ type: 'Text', text: '💭 J’ai fini' })).toBeTruthy()
   s = await sprites(ui)
-  expect(s.map((x: any) => x.props.width)).toEqual([undefined, 64, 64])
+  expect(s.map((x: any) => x.props.width)).toEqual([undefined, undefined, undefined])
   expect(String(s[1]?.props.source)).toContain('M-11 -25.5l5 3.5')
   await ui.unmount()
 
   await complete($, 't0')
   await $.turn.start({ text: 'merci', turnId: 't3' })
   ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
-  expect(await ui.find({ type: 'Text', text: /Aucun sous-agent en cours/ })).toBeTruthy()
+  expect(await ui.find({ type: 'Text', text: /Aucun sous-agent en cours/ })).toBeFalsy()
   expect(await ui.find({ type: 'Text', text: 'Anciens sous-agents (2)' })).toBeTruthy()
   expect(await ui.find({ type: 'Text', text: 'Map the auth flow' })).toBeTruthy()
   await ui.unmount()
+})
+
+test('un sous-agent fini s’efface au cinquième message après celui qui l’a lancé', async ($, on) => {
+  engine(on)
+  await $.turn.start({ text: 'go', turnId: 't0' })
+  await $.turn.start({ text: 'explore', turnId: 't1', agentId: 'a1' })
+  await complete($, 't1', 'a1')
+  await complete($, 't0')
+  const shown = async () => {
+    const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+    const found = await ui.find({ type: 'Text', text: 'Map the auth flow' })
+    await ui.unmount()
+    return !!found
+  }
+  expect(await shown()).toBe(true)
+  await $.turn.start({ text: 'un', turnId: 't2' })
+  expect(await shown()).toBe(true)
+  await $.turn.start({ text: 'deux', turnId: 't3' })
+  expect(await shown()).toBe(true)
+  await $.turn.start({ text: 'trois', turnId: 't4' })
+  await $.turn.start({ text: 'quatre', turnId: 't5' })
+  expect(await shown()).toBe(true)
+  await $.turn.start({ text: 'cinq', turnId: 't6' })
+  expect(await shown()).toBe(false)
+})
+
+test('le nombre de bureaux par ligne suit la largeur du panneau', async ($, on) => {
+  engine(on)
+  await $.turn.start({ text: 'go', turnId: 't0' })
+  await $.turn.start({ text: 'explore', turnId: 't1', agentId: 'a1' })
+  const cellWidth = async (bodyColumns: number) => {
+    const ui = await $.ui.mount({ ...PANE, props: { ...PANE.props, bodyColumns }, surface: 'desktop' })
+    const boxes = await ui.findAll({ type: 'Box' })
+    await ui.unmount()
+    return boxes.map((b: any) => b.props.width).find((w: unknown) => typeof w === 'string' && /^(100|50|33)%$/.test(w))
+  }
+  // One desk a row when narrow, two in between, three when wide, never four.
+  expect(await cellWidth(30)).toBe('100%')
+  expect(await cellWidth(55)).toBe('50%')
+  expect(await cellWidth(90)).toBe('33%')
+  expect(await cellWidth(200)).toBe('33%')
+})
+
+test('le total d’actions attendu suit les sous-agents déjà finis, puis devient le vrai à la fin', async ($, on) => {
+  engine(on)
+  await $.turn.start({ text: 'go', turnId: 't0' })
+  await $.turn.start({ text: 'explore', turnId: 't1', agentId: 'a1' })
+  await $.tool.call({ tool: 'Read', file_path: 'C:/projet/a.ts', agentId: 'a1' })
+  await $.tool.call({ tool: 'Read', file_path: 'C:/projet/b.ts', agentId: 'a1' })
+  await complete($, 't1', 'a1')
+  await $.turn.start({ text: 'mocks', turnId: 't2', agentId: 'a2' })
+  await $.tool.call({ tool: 'Read', file_path: 'C:/projet/c.ts', agentId: 'a2' })
+  const line = async (re: RegExp) => {
+    const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+    const found = await ui.find({ type: 'Text', text: re })
+    await ui.unmount()
+    return !!found
+  }
+  // The one done took 2 actions: the running one is expected to take as many, not a curve's 17.
+  expect(await line(/^1\/2 actions · /)).toBe(true)
+  await complete($, 't2', 'a2')
+  expect(await line(/^1\/1 action · /)).toBe(true)
 })
 
 test('chaque action a sa scène : coder, écrire, ranger, copier, jeter, installer, tester…', async ($, on) => {
@@ -225,11 +293,13 @@ test('chaque action a sa scène : coder, écrire, ranger, copier, jeter, install
     const all = await ui.findAll({ type: 'Svg' })
     const at = all.findIndex(s => s.props.alt === 'GÉNÉRAL : Ranger le projet')
     expect(String(all[at]?.props.source)).toContain(`id="${pose}"`)
-    // Its thought stays while it acts, one line of words under its card: the panel does not jump at every action.
-    const thought = await ui.find({ type: 'Text', text: /^💭 / })
+    await ui.unmount()
+    // Its thought stays while it acts, one line of words under its card in the terminal: the panel does not jump at every action.
+    const words = await $.ui.mount({ ...PANE, surface: 'terminal' })
+    const thought = await words.find({ type: 'Text', text: /^💭 / })
     expect(thought).toBeTruthy()
     bubbles.push(String(thought?.text))
-    await ui.unmount()
+    await words.unmount()
     release()
     await pending
   }
@@ -258,7 +328,7 @@ test('l’historique garde 30 sous-agents au plus, jamais aux dépens de ceux qu
   expect(await ui.find({ type: 'Text', text: /^Tâche 1$/ })).toBeFalsy()
   expect(await ui.find({ type: 'Text', text: /^Tâche 2$/ })).toBeFalsy()
   expect(await ui.find({ type: 'Text', text: /^Tâche 3$/ })).toBeTruthy()
-  expect(await ui.find({ type: 'Text', text: '30 sous-agents (1 en cours, 29 finis)' })).toBeTruthy()
+  expect(await ui.find({ type: 'Text', text: /^Tâche 31$/ })).toBeTruthy()
   await ui.unmount()
 })
 
@@ -293,28 +363,25 @@ test('chaque agent dit de quoi il s’occupe, montre où il en est, et pense tou
   // A compact card: its prompt is not repeated under its task, and the task holds on one line.
   expect(await ui.find({ type: 'Text', text: /Trace comment la connexion/ })).toBeFalsy()
   expect((await ui.find({ type: 'Text', text: 'Find mock data' }))?.props.wrap).toBe('truncate-end')
-  // Back from reading, it thinks over what it read: one line of words, no bubble, beside a small drawing.
+  // A desk of the grid: a drawing scaled to its cell, its thought in words, its progress gauge.
   let a = await art(ui)
   expect(a.bubble).toBeFalsy()
   expect(await ui.find({ type: 'Text', text: '💭 J’analyse auth.ts' })).toBeTruthy()
+  expect(a.gauges.length).toBeGreaterThan(0)
+  expect(await ui.find({ type: 'Text', text: /^≈ \d+ %$/ })).toBeTruthy()
   const drawn = (await ui.findAll({ type: 'Svg' })).find((s: any) => String(s.props.alt).startsWith('GÉNÉRAL'))
-  expect([drawn?.props.width, drawn?.props.height]).toEqual([96, 64])
+  expect([drawn?.props.width, drawn?.props.height]).toEqual([undefined, undefined])
   // Out of the drawing: the drawing holds no text, only its room.
   expect(a.sprite).not.toContain('<text')
   expect(a.sprite).toContain('data-meteo=')
-  // No list of its own yet: a guess, said as one, in a gauge like the usage bar's.
-  expect(await ui.find({ type: 'Text', text: /^≈ \d+ %$/ })).toBeTruthy()
-  expect(String(a.gauges[0]?.props.alt)).toContain('(estimation)')
-  // An image: it does not blink as it moves on, so it follows each action, not steps of 5 %.
-  expect(a.gauges[0]?.props.isInteractive).toBeFalsy()
-  expect(a.gauges.some((g: any) => String(g.props.source).includes('width="6%"'))).toBe(true)
-  // The old explanation is gone.
-  expect(await ui.find({ type: 'Text', text: /Claude découpe le travail/ })).toBeFalsy()
+  // What it does, on the line under its task: back from reading, it thinks.
+  expect(await ui.find({ type: 'Text', text: 'Réfléchit' })).toBeTruthy()
   await ui.unmount()
 
-  // Without drawings, the bubble's first phrase is said in words.
+  // In words, the full card: its thought, and a guess of its progress said as one.
   ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
   expect(await ui.find({ type: 'Text', text: '💭 J’analyse auth.ts' })).toBeTruthy()
+  expect(await ui.find({ type: 'Text', text: /^≈ \d+ %$/ })).toBeTruthy()
   await ui.unmount()
 
   // With its own list, the real count, the step under way and the next one, in the bubble too.
@@ -328,19 +395,17 @@ test('chaque agent dit de quoi il s’occupe, montre où il en est, et pense tou
       { content: 'Relire', status: 'pending', activeForm: 'Relit' },
     ],
   })
-  ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
   expect(await ui.find({ type: 'Text', text: '25 %' })).toBeTruthy()
   expect(await ui.find({ type: 'Text', text: '1/4 tâches' })).toBeTruthy()
   expect(await ui.find({ type: 'Text', text: 'En cours : Suit les cookies' })).toBeTruthy()
-  a = await art(ui)
-  expect(a.gauges.some((g: any) => String(g.props.source).includes('width="25%"'))).toBe(true)
-  // The step under way is said once, on the gauge's line: no bubble repeats it.
-  expect(a.bubble).toBeFalsy()
   await ui.unmount()
 
   await complete($, 't2', 'a2')
-  ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
   expect(await ui.find({ type: 'Text', text: '100 %' })).toBeTruthy()
+  await ui.unmount()
+  ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
   // Finished while the other one it was launched with still works: it stays in its room, happy, with no bubble.
   a = await art(ui)
   expect(a.sprite).not.toContain('<text')
@@ -409,35 +474,31 @@ test('les agents d’un workflow s’installent aussi : nom du workflow, libell�
 
   for (const surface of ['terminal', 'desktop'] as const) {
     const ui = await $.ui.mount({ ...PANE, surface })
-    expect(await ui.find({ type: 'Text', text: /2 sous-agents \(2 en cours/ })).toBeTruthy()
-    // Drawn like the others: the type alone before the model, the label in words on one line, then where it stands, on one line too.
-    expect((await ui.findAll({ type: 'Text', text: /^WORKFLOW$/ })).length).toBe(2)
+    // The label in words on one line, on every surface; its prompt is not shown.
     expect((await ui.find({ type: 'Text', text: 'relay · build' }))?.props.wrap).toBe('truncate-end')
     expect(await ui.find({ type: 'Text', text: 'audio · root-cause' })).toBeTruthy()
-    const where = await ui.findAll({ type: 'Text', text: 'Phase Build and investigate · relay-and-audio' })
-    expect(where.length).toBe(2)
-    expect(where[0]?.props.wrap).toBe('truncate-end')
-    // Its prompt is not shown: the label and the phase say what it does.
     expect(await ui.find({ type: 'Text', text: /Construis/ })).toBeFalsy()
-    expect(await ui.find({ type: 'Text', text: /^Opus 5\.5$/ })).toBeTruthy()
-    expect(await ui.find({ type: 'Text', text: /^1\/17 actions/ })).toBeTruthy()
-    expect(await ui.find({ type: 'Text', text: /^≈ 6 %$/ })).toBeTruthy()
-    if (surface === 'desktop') {
-      // Its thought says what it just did, not its label.
-      expect(await ui.find({ type: 'Text', text: '💭 Je lis les tests' })).toBeTruthy()
+    if (surface === 'terminal') {
+      // In words: the type alone before the model, then where it stands in the workflow, on one line too.
+      expect((await ui.findAll({ type: 'Text', text: /^WORKFLOW$/ })).length).toBe(2)
+      const where = await ui.findAll({ type: 'Text', text: 'Phase Build and investigate · relay-and-audio' })
+      expect(where.length).toBe(2)
+      expect(where[0]?.props.wrap).toBe('truncate-end')
+      expect(await ui.find({ type: 'Text', text: /^Opus 5\.5$/ })).toBeTruthy()
+      expect(await ui.find({ type: 'Text', text: /^1\/17 actions · / })).toBeTruthy()
+      expect(await ui.find({ type: 'Text', text: /^≈ 6 %$/ })).toBeTruthy()
     }
     await ui.unmount()
   }
 
   // Done while the other one works, it keeps its desk, its workflow and its phase.
   await complete($, 't1', 'w1')
-  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
   expect(await ui.find({ type: 'Text', text: /Anciens sous-agents/ })).toBeFalsy()
   expect(await ui.find({ type: 'Text', text: 'Terminé' })).toBeTruthy()
   expect(await ui.find({ type: 'Text', text: '100 %' })).toBeTruthy()
   expect((await ui.findAll({ type: 'Text', text: /^WORKFLOW$/ })).length).toBe(2)
   expect((await ui.findAll({ type: 'Text', text: 'Phase Build and investigate · relay-and-audio' })).length).toBe(2)
-  expect(await ui.find({ type: 'Text', text: /2 sous-agents \(1 en cours, 1 fini\)/ })).toBeTruthy()
   await ui.unmount()
 
   // One so quick it ends before its next model call still gets its phase, read at its end.
@@ -508,14 +569,15 @@ test('un agent de workflow déjà au travail quand le mod se charge rejoint le p
 
   for (const surface of ['terminal', 'desktop'] as const) {
     const ui = await $.ui.mount({ ...PANE, surface })
-    expect(await ui.find({ type: 'Text', text: /^1 sous-agent \(1 en cours/ })).toBeTruthy()
-    expect(await ui.find({ type: 'Text', text: /^WORKFLOW$/ })).toBeTruthy()
     expect(await ui.find({ type: 'Text', text: 'relay · build' })).toBeTruthy()
-    expect(await ui.find({ type: 'Text', text: 'Phase Build and investigate · relay-and-audio' })).toBeTruthy()
     // The one that is done does not act any more: it is not brought back.
     expect(await ui.find({ type: 'Text', text: 'audio · root-cause' })).toBeFalsy()
-    // Its actions and its time since it started, not since the mod saw it.
-    expect(await ui.find({ type: 'Text', text: /^2\/18 actions · 40:0\d/ })).toBeTruthy()
+    if (surface === 'terminal') {
+      expect(await ui.find({ type: 'Text', text: /^WORKFLOW$/ })).toBeTruthy()
+      expect(await ui.find({ type: 'Text', text: 'Phase Build and investigate · relay-and-audio' })).toBeTruthy()
+      // Its actions and its time since it started, not since the mod saw it.
+      expect(await ui.find({ type: 'Text', text: /^2\/18 actions · 40:0\d$/ })).toBeTruthy()
+    }
     await ui.unmount()
   }
   // The session's Workflow calls are read once, for both agents it did not know.
